@@ -41,8 +41,10 @@ SwapAxesOptions::SwapAxesOptions() :
 	from{"C"},
 	to{"Y"},
 	precision{2},
-	fromList{"X", "Y", "Z", "U", "V", "W", "C"},
-	toList{"X", "Y", "Z", "U", "V", "W", "C"},
+	fromList{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+	         "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"},
+	toList{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+	       "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"},
 	limit{false, -100.0, 100.0},
 	convert{false, Add, 0.0}
 {
@@ -61,6 +63,25 @@ void SwapAxesOptions::load(QSettings* settings)
 	to = settings->value(CFG_KEY_TO, to).toString();
 	toList = settings->value(CFG_KEY_TO_LIST, toList).toStringList();
 	precision = settings->value(CFG_KEY_PRECISION, precision).toInt();
+
+	const QString addresses = QStringLiteral("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+
+	for (const QChar address : addresses) {
+		const QString value(address);
+
+		if (!fromList.contains(value)) {
+			fromList.append(value);
+		}
+
+		if (!toList.contains(value)) {
+			toList.append(value);
+		}
+	}
+
+	fromList.removeDuplicates();
+	fromList.sort();
+	toList.removeDuplicates();
+	toList.sort();
 }
 
 void SwapAxesOptions::save(QSettings* settings)

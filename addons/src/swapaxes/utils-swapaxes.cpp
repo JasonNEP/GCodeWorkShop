@@ -34,7 +34,7 @@
 
 #define APOSTROPHE_COMMENT_REGEXPR  "\\'[^\\n\\r]*\\'"
 #define GCODE_COMMENT_REGEXPR       "\\([^\\n\\r]*\\)"
-#define SINUMERIK_COMMENT_REGEXPR   ";[^\\n\\r]*$"
+#define SINUMERIK_COMMENT_REGEXPR   ";[^\\n\\r]*"
 // Group 2: an word
 // Group 3: an address
 // Group 4: an value
