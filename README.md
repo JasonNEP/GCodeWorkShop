@@ -15,7 +15,18 @@ Some features
 ------------
 
 * Code colourizing.
+  FANUC and LinuxCNC highlighting can color motion lines by modal G00, G01,
+  G02, and G03, including subsequent axis-only lines. Configure or disable
+  modal motion colors under **Edit > Configuration > Font&colors**. Comments
+  retain their own color; common other motion modes and canned cycles stop
+  modal coloring. This is a visual aid, not a CNC interpreter or verification;
+  controller-specific motion codes may not be recognized.
+* Choose the editor font and style under **Edit > Configuration > Font&colors**.
+  The **IF GOTO SIN()** color button and **Bold macro statements** option
+  control macro keyword highlighting.
 * Sessions - to save/restore open file list
+* The main title bar shows the active file's full path, or marks a new file as
+  unsaved. An asterisk indicates unsaved changes.
 * Send/receive through serial port with automatic file saving and Serial port
   file server - possibility to download new CNC program directly from machine.
 * Find in files
@@ -77,6 +88,11 @@ Command line options
 
 - open file -> `gcodeworkshop file.nc`
 - diff two files -> `gcodeworkshop -diff file1.nc file2.nc`
+
+For a local Windows build using MSYS2 UCRT64 installed in `C:\msys64`,
+double-click [start-gcodeworkshop.bat](start-gcodeworkshop.bat). It launches
+`build\bin\gcodeworkshop.exe` with the required runtime DLL path. Rebuild after
+source changes; the launcher runs the latest compiled build, not a new build.
 
 
 ## License

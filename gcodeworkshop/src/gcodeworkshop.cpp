@@ -164,6 +164,10 @@ GCodeWorkShop::GCodeWorkShop(Medium* medium)
 	connect(m_documentManager, &DocumentManager::undoAvailable, m_mainWindow->editActions()->undo(), &QAction::setEnabled);
 	connect(m_documentManager, &DocumentManager::activeDocumentChanged, m_mainWindow,
 	        &GUI::WorkShop::MainWindow::updateMenus);
+	connect(m_documentManager, &DocumentManager::activeDocumentChanged, m_mainWindow,
+	        &GUI::WorkShop::MainWindow::updateDocumentTitle);
+	connect(m_documentManager, &DocumentManager::modificationChanged, m_mainWindow,
+	        &GUI::WorkShop::MainWindow::updateDocumentTitle);
 	connect(m_documentManager, &DocumentManager::cursorPositionChanged, m_mainWindow,
 	        &GUI::WorkShop::MainWindow::updateStatusBar);
 	connect(m_documentManager, &DocumentManager::modificationChanged, m_mainWindow,
@@ -221,6 +225,7 @@ void GCodeWorkShop::launch(const QStringList& args)
 	m_mainWindow->updateStatusBar();
 
 	mainWindow()->show();
+	m_mainWindow->updateDocumentTitle();
 }
 
 QMainWindow* GCodeWorkShop::mainWindow()
@@ -293,6 +298,7 @@ Document* GCodeWorkShop::newFileFromTemplate()
 		// TODO replace with DocumentProducer::createDocumentInfo
 		DocumentInfo::Ptr info = DocumentInfo::Ptr(new GCoderInfo());
 		doc->setDocumentInfo(info);
+		m_mainWindow->updateDocumentTitle();
 	}
 
 	newFileDlg->deleteLater();
@@ -312,6 +318,7 @@ Document* GCodeWorkShop::newFile()
 	}
 
 	doc->loadTemplate();
+	m_mainWindow->updateDocumentTitle();
 	return doc;
 }
 
@@ -375,8 +382,11 @@ void GCodeWorkShop::openFile(const QString& fileName, const QString& mime)
 	}
 }
 
-bool GCodeWorkShop::saveDocument(Document* doc, bool forceSaveAs)
+bool GCodeWorkShop::saveDocument(Document* doc, bool forceSaveAs, QString* failedFilePath)
 {
+	const QDir oldDir = doc->dir();
+	const QString originalFileName = doc->fileName();
+
 	if (doc->isUntitled() || forceSaveAs) {
 		QString oldFileName;
 
@@ -439,8 +449,17 @@ bool GCodeWorkShop::saveDocument(Document* doc, bool forceSaveAs)
 	}
 
 	QApplication::setOverrideCursor(Qt::WaitCursor);
+	const QString attemptedFilePath = doc->filePath();
 	bool status = doc->save();
 	QApplication::restoreOverrideCursor();
+	if (!status) {
+		doc->setDir(oldDir);
+		doc->setFileName(originalFileName);
+		if (failedFilePath) {
+			*failedFilePath = attemptedFilePath;
+		}
+	}
+	m_mainWindow->updateDocumentTitle();
 	return status;
 }
 
@@ -452,13 +471,14 @@ bool GCodeWorkShop::save()
 		return true;
 	}
 
-	bool saved = saveDocument(doc, false);
+	QString failedFilePath = doc->filePath();
+	bool saved = saveDocument(doc, false, &failedFilePath);
 
 	if (saved) {
 		statusBarMessage(tr("File saved"), 5000);
 	} else {
 		QMessageBox::warning(mainWindow(), tr("GCodeWorkShop"), tr("Cannot write file \"%1\".\n %2")
-		                     .arg(doc->filePath()).arg(doc->ioErrorString()));
+		                     .arg(failedFilePath).arg(doc->ioErrorString()));
 	}
 
 	return saved;
@@ -473,12 +493,13 @@ bool GCodeWorkShop::saveAll()
 
 	for (Document* doc : dlist) {
 		if (doc->isModified()) {
-			if (saveDocument(doc, false)) {
+			QString failedFilePath = doc->filePath();
+			if (saveDocument(doc, false, &failedFilePath)) {
 				i++;
 			} else {
 				saved = false;
 				QMessageBox::warning(mainWindow(), tr("GCodeWorkShop"), tr("Cannot write file \"%1\".\n %2")
-				                     .arg(doc->filePath()).arg(doc->ioErrorString()));
+				                     .arg(failedFilePath).arg(doc->ioErrorString()));
 			}
 		}
 	}
@@ -495,13 +516,14 @@ bool GCodeWorkShop::saveAs()
 		return true;
 	}
 
-	bool saved = saveDocument(doc, true);
+	QString failedFilePath = doc->filePath();
+	bool saved = saveDocument(doc, true, &failedFilePath);
 
 	if (saved) {
 		statusBarMessage(tr("File saved"), 5000);
 	} else {
 		QMessageBox::warning(mainWindow(), tr("GCodeWorkShop"), tr("Cannot write file \"%1\".\n %2")
-		                     .arg(doc->filePath()).arg(doc->ioErrorString()));
+		                     .arg(failedFilePath).arg(doc->ioErrorString()));
 	}
 
 	return saved;
@@ -1064,6 +1086,7 @@ void GCodeWorkShop::loadFile(const DocumentInfo::Ptr& info, bool checkAlreadyLoa
 
 	if (status) {
 		setLastOpenedPath(file.path());
+		m_mainWindow->updateDocumentTitle();
 		m_mainWindow->updateStatusBar();
 		m_recentFiles->add(info->filePath);
 		fireCurrentDirChanged();

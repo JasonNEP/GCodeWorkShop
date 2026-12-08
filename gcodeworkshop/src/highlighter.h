@@ -54,6 +54,7 @@ protected:
 
 private:
 	void highlightInside(const QString& tx, int pos, int maxlen);
+	void highlightModalMotion(const QString& text);
 	void loadRules();
 	void highlightBlockSinuRule(const QString& text);
 	void highlightBlockFanucRule(const QString& text);
@@ -73,6 +74,7 @@ private:
 	};
 
 	QList<HighlightingRule> highlightRules;
+	QList<HighlightingRule> macroHighlightRules;
 	QList<HighlightingRule> commentHighlightRules;
 
 	struct ProgNameHighlightingRule {

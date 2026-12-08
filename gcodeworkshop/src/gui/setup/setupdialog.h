@@ -91,6 +91,7 @@ private slots:
 	void fillCodecs();
 
 private:
+	void updateFontLabel();
 	Ui::SetupDialog* ui;
 	AppConfig editProp;
 	QButtonGroup* colorButtons;

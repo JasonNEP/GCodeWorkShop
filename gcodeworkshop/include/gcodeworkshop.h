@@ -112,7 +112,7 @@ public slots:
 protected:
 	void setLastOpenedPath(const QString& path);
 
-	bool saveDocument(Document* doc, bool forceSaveAs);
+	bool saveDocument(Document* doc, bool forceSaveAs, QString* failedFilePath = nullptr);
 
 public:
 	QStringList fileFilter() const;

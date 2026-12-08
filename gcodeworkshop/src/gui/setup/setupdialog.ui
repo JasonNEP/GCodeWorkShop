@@ -230,8 +230,9 @@
          <item row="2" column="4">
           <widget class="QPushButton" name="macroColorButton">
            <property name="text">
-            <string>SIN() ABS()</string>
+            <string>IF GOTO SIN()</string>
            </property>
+           <property name="toolTip"><string>Macro statement color</string></property>
            <property name="flat">
             <bool>true</bool>
            </property>
@@ -277,7 +278,42 @@
            </property>
           </widget>
          </item>
+         <item row="5" column="0">
+          <widget class="QPushButton" name="rapidColorButton">
+           <property name="text"><string>Rapid (G00)</string></property>
+           <property name="flat"><bool>true</bool></property>
+          </widget>
+         </item>
+         <item row="5" column="1">
+          <widget class="QPushButton" name="linearColorButton">
+           <property name="text"><string>Linear (G01)</string></property>
+           <property name="flat"><bool>true</bool></property>
+          </widget>
+         </item>
+         <item row="5" column="2">
+          <widget class="QPushButton" name="clockwiseArcColorButton">
+           <property name="text"><string>Clockwise arc (G02)</string></property>
+           <property name="flat"><bool>true</bool></property>
+          </widget>
+         </item>
+         <item row="5" column="3">
+          <widget class="QPushButton" name="counterclockwiseArcColorButton">
+           <property name="text"><string>Counterclockwise arc (G03)</string></property>
+           <property name="flat"><bool>true</bool></property>
+          </widget>
+         </item>
         </layout>
+       </item>
+       <item>
+        <widget class="QCheckBox" name="modalMotionColorsCheckBox">
+         <property name="text"><string>Use modal motion colors (FANUC and LinuxCNC)</string></property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QCheckBox" name="macroBoldCheckBox">
+         <property name="text"><string>Bold macro statements</string></property>
+         <property name="toolTip"><string>When unchecked, macro statements use the editor font weight.</string></property>
+        </widget>
        </item>
        <item>
         <spacer name="verticalSpacer_7">

@@ -21,6 +21,7 @@
 #ifndef GCODERSTYLE_H
 #define GCODERSTYLE_H
 
+#include <QFont>    // for QFont
 #include <QString>  // for QString
 
 class QSettings;
@@ -40,6 +41,7 @@ public:
 	int dhtColor;
 	int rColor;
 	int macroColor;
+	bool macroBold;
 	int keyWordColor;
 	int progNameColor;
 	int operatorColor;
@@ -48,6 +50,11 @@ public:
 	int bColor;
 	int defaultColor;
 	int backgroundColor;
+	bool modalMotionColors;
+	int rapidColor;
+	int linearColor;
+	int clockwiseArcColor;
+	int counterclockwiseArcColor;
 };
 
 
@@ -67,8 +74,7 @@ public:
 	// Import from old settings
 	void importFromV0(QSettings* cfg);
 
-	QString fontName;
-	int fontSize;
+	QFont font;
 	int lineColor;
 	int underlineColor;
 	HighlightColors hColors;

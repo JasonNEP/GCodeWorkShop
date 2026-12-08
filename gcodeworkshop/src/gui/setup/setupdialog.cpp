@@ -34,6 +34,7 @@
 #include <QFileInfo>                    // for QFileInfo
 #include <QFont>                        // for QFont
 #include <QFontDialog>                  // for QFontDialog
+#include <QFontInfo>                    // for QFontInfo
 #include <QLabel>                       // for QLabel
 #include <QLineEdit>                    // for QLineEdit
 #include <QList>                        // for QList
@@ -87,9 +88,7 @@ GUI::SetupDialog::SetupDialog(QWidget* parent, const AppConfig* prop, Qt::Window
 
 	ui->readOnlyModeCheckBox->setChecked(editProp.defaultReadOnly);
 
-	ui->fontLabel->setText(QString(tr("Current font : <b>\"%1\", %2 pt.<\b>")
-	                               .arg(editProp.codeStyle.fontName).arg(editProp.codeStyle.fontSize)));
-	ui->fontLabel->setFont(QFont(editProp.codeStyle.fontName, editProp.codeStyle.fontSize));
+	updateFontLabel();
 
 	connect(ui->changeFontButton, &QPushButton::clicked, this, &SetupDialog::changeFont);
 	connect(ui->browseButton, &QPushButton::clicked, this, &SetupDialog::browseButtonClicked);
@@ -215,6 +214,24 @@ GUI::SetupDialog::SetupDialog(QWidget* parent, const AppConfig* prop, Qt::Window
 	ui->bColorButton->setBackgroundRole(QPalette::Base);
 	colorButtons->addButton(ui->bColorButton);
 
+	const QList<QPair<QAbstractButton*, int>> motionButtons = {
+		{ui->rapidColorButton, editProp.codeStyle.hColors.rapidColor},
+		{ui->linearColorButton, editProp.codeStyle.hColors.linearColor},
+		{ui->clockwiseArcColorButton, editProp.codeStyle.hColors.clockwiseArcColor},
+		{ui->counterclockwiseArcColorButton, editProp.codeStyle.hColors.counterclockwiseArcColor}
+	};
+
+	for (const auto& entry : motionButtons) {
+		palette.setColor(entry.first->foregroundRole(), entry.second);
+		entry.first->setPalette(palette);
+		entry.first->setAutoFillBackground(true);
+		entry.first->setBackgroundRole(QPalette::Base);
+		colorButtons->addButton(entry.first);
+	}
+
+	ui->modalMotionColorsCheckBox->setChecked(editProp.codeStyle.hColors.modalMotionColors);
+	ui->macroBoldCheckBox->setChecked(editProp.codeStyle.hColors.macroBold);
+
 	palette.setColor(ui->underlineColorButton->foregroundRole(), editProp.codeStyle.underlineColor);
 	ui->underlineColorButton->setPalette(palette);
 	ui->underlineColorButton->setAutoFillBackground(true);
@@ -312,15 +329,21 @@ GUI::SetupDialog::~SetupDialog()
 void GUI::SetupDialog::changeFont()
 {
 	bool ok;
-	QFont font = QFontDialog::getFont(&ok, QFont(editProp.codeStyle.fontName, editProp.codeStyle.fontSize), this);
+	QFont font = QFontDialog::getFont(&ok, editProp.codeStyle.font, this);
 
 	if (ok) {
-		editProp.codeStyle.fontName = font.family();
-		editProp.codeStyle.fontSize = font.pointSize();
-		ui->fontLabel->setText(QString(tr("Current font : <b>\"%1\", %2 pt.<\b>")
-		                               .arg(editProp.codeStyle.fontName).arg(editProp.codeStyle.fontSize)));
-		ui->fontLabel->setFont(QFont(editProp.codeStyle.fontName, editProp.codeStyle.fontSize));
+		editProp.codeStyle.font = font;
+		updateFontLabel();
 	}
+}
+
+void GUI::SetupDialog::updateFontLabel()
+{
+	const QFont& font = editProp.codeStyle.font;
+	ui->fontLabel->setText(tr("Current font: %1, %2, %3 pt.")
+	                       .arg(font.family(), QFontInfo(font).styleName())
+	                       .arg(font.pointSize()));
+	ui->fontLabel->setFont(font);
 }
 
 void GUI::SetupDialog::browseButtonClicked()
@@ -368,6 +391,12 @@ AppConfig GUI::SetupDialog::getSettings()
 	editProp.editorProperties.windowMode = r;
 	editProp.editorProperties.intCapsLock = ui->capsLockCheckBox->isChecked();
 	editProp.editorProperties.syntaxH = ui->syntaxHCheckBox->isChecked();
+	editProp.codeStyle.hColors.modalMotionColors = ui->modalMotionColorsCheckBox->isChecked();
+	editProp.codeStyle.hColors.macroBold = ui->macroBoldCheckBox->isChecked();
+	editProp.codeStyle.hColors.rapidColor = ui->rapidColorButton->palette().color(ui->rapidColorButton->foregroundRole()).rgb() & 0xffffff;
+	editProp.codeStyle.hColors.linearColor = ui->linearColorButton->palette().color(ui->linearColorButton->foregroundRole()).rgb() & 0xffffff;
+	editProp.codeStyle.hColors.clockwiseArcColor = ui->clockwiseArcColorButton->palette().color(ui->clockwiseArcColorButton->foregroundRole()).rgb() & 0xffffff;
+	editProp.codeStyle.hColors.counterclockwiseArcColor = ui->counterclockwiseArcColorButton->palette().color(ui->counterclockwiseArcColorButton->foregroundRole()).rgb() & 0xffffff;
 	editProp.editorProperties.underlineChanges = ui->underlineCheckBox->isChecked();
 	editProp.calcBinary = ui->calcLineEdit->text();
 	editProp.editorProperties.clearUndoHistory = ui->clearUndocheckBox->isChecked();
@@ -574,6 +603,13 @@ void GUI::SetupDialog::changeColor(QAbstractButton* button)
 	palette.setColor(ui->bColorButton->backgroundRole(), color);
 	ui->bColorButton->setPalette(palette);
 
+	for (QAbstractButton* motionButton : {ui->rapidColorButton, ui->linearColorButton,
+	                                      ui->clockwiseArcColorButton, ui->counterclockwiseArcColorButton}) {
+		palette = motionButton->palette();
+		palette.setColor(motionButton->backgroundRole(), color);
+		motionButton->setPalette(palette);
+	}
+
 	palette = ui->underlineColorButton->palette();
 	palette.setColor(ui->underlineColorButton->backgroundRole(), color);
 	ui->underlineColorButton->setPalette(palette);
@@ -644,6 +680,23 @@ void GUI::SetupDialog::setDefaultProp()
 	palette.setColor(ui->backgroundColorButton->foregroundRole(), 0xFFFFFF);
 	ui->backgroundColorButton->setPalette(palette);
 
+	const GCoderStyle defaultStyle;
+	const QList<QPair<QAbstractButton*, int>> motionButtons = {
+		{ui->rapidColorButton, defaultStyle.hColors.rapidColor},
+		{ui->linearColorButton, defaultStyle.hColors.linearColor},
+		{ui->clockwiseArcColorButton, defaultStyle.hColors.clockwiseArcColor},
+		{ui->counterclockwiseArcColorButton, defaultStyle.hColors.counterclockwiseArcColor}
+	};
+
+	for (const auto& entry : motionButtons) {
+		palette = entry.first->palette();
+		palette.setColor(entry.first->foregroundRole(), entry.second);
+		entry.first->setPalette(palette);
+	}
+
+	ui->modalMotionColorsCheckBox->setChecked(defaultStyle.hColors.modalMotionColors);
+	ui->macroBoldCheckBox->setChecked(defaultStyle.hColors.macroBold);
+
 	ui->syntaxHCheckBox->setChecked(true);
 	ui->capsLockCheckBox->setChecked(true);
 	ui->underlineCheckBox->setChecked(true);
@@ -654,8 +707,7 @@ void GUI::SetupDialog::setDefaultProp()
 	ui->editorToolTipsCheckBox->setChecked(true);
 	ui->readOnlyModeCheckBox->setChecked(false);
 	ui->disableFileChangeMonitorCheckBox->setChecked(false);
-	editProp.codeStyle.fontName = "Courier";
-	editProp.codeStyle.fontSize = 12;
+	editProp.codeStyle.font = defaultStyle.font;
 
 	editProp.editorProperties.defaultHighlightMode = MODE_AUTO;
 	int id = ui->highlightModeComboBox->findData(editProp.editorProperties.defaultHighlightMode);
@@ -675,9 +727,7 @@ void GUI::SetupDialog::setDefaultProp()
 
 	ui->calcLineEdit->setText(editProp.calcBinary);
 
-	ui->fontLabel->setText(QString(tr("Current font : <b>\"%1\", %2 pt.<\b>")
-	                               .arg(editProp.codeStyle.fontName).arg(editProp.codeStyle.fontSize)));
-	ui->fontLabel->setFont(QFont(editProp.codeStyle.fontName, editProp.codeStyle.fontSize));
+	updateFontLabel();
 
 	ui->lstExtensions->clear();
 	ui->lstExtensions->addItem("*.nc");

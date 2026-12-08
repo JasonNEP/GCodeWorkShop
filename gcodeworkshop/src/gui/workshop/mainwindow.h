@@ -110,6 +110,7 @@ public slots:
 	void saveSettings(QSettings* cfg) const;
 
 	void updateStatusBar();
+	void updateDocumentTitle();
 	void updateMenus();
 	void updateWindowMenu();
 	void updateRecentFilesMenu(const QStringList& fileList);
@@ -176,6 +177,7 @@ protected:
 
 	GCodeWorkShop* m_app;
 	Ui::MainWindow* ui;
+	QString m_documentTitle;
 
 	bool m_MdiTabbedMode;
 	bool m_findInFilesHighlightEnable;

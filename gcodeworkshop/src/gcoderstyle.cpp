@@ -20,6 +20,7 @@
 #include  <typeinfo>    // for bad_cast
 
 #include <QSettings>        // for QSettings
+#include <QDebug>           // for qWarning
 #include <QString>          // for QString
 #include <QVariant>         // for QVariant
 #include <QtGlobal>         // for Q_OS_WIN32 // IWYU pragma: keep
@@ -46,24 +47,30 @@
 #define CFG_KEY_COLOR_L             "L"
 #define CFG_KEY_COLOR_M             "M"
 #define CFG_KEY_COLOR_MACRO         "Macro"
+#define CFG_KEY_MACRO_BOLD          "MacroBold"
 #define CFG_KEY_COLOR_N             "N"
 #define CFG_KEY_COLOR_OPERATOR      "Operator"
 #define CFG_KEY_COLOR_PROGNAME      "ProgName"
 #define CFG_KEY_COLOR_R             "R"
 #define CFG_KEY_COLOR_UNDERLINE     "UnderLine"
 #define CFG_KEY_COLOR_Z             "Z"
+#define CFG_KEY_MODAL_MOTION        "ModalMotionColors"
+#define CFG_KEY_COLOR_RAPID         "Rapid"
+#define CFG_KEY_COLOR_LINEAR        "Linear"
+#define CFG_KEY_COLOR_CW_ARC        "ClockwiseArc"
+#define CFG_KEY_COLOR_CCW_ARC       "CounterclockwiseArc"
 #define CFG_KEY_FONT_NAME           "FontName"
 #define CFG_KEY_FONT_SIZE           "FontSize"
+#define CFG_KEY_FONT                "Font"
 
 
 GCoderStyle::GCoderStyle()
 {
 #ifdef Q_OS_WIN32
-	fontName = "Courier New";
+	font = QFont("Courier New", 12);
 #else
-	fontName = "Monospace";
+	font = QFont("Monospace", 12);
 #endif
-	fontSize =  12;
 	lineColor =  0xFEFFB6;
 	underlineColor =  0x00FF00;
 	hColors.commentColor = 0xde0020;
@@ -75,6 +82,7 @@ GCoderStyle::GCoderStyle()
 	hColors.dhtColor = 0x660033;
 	hColors.rColor = 0x24576f;
 	hColors.macroColor = 0x000080;
+	hColors.macroBold = true;
 	hColors.keyWordColor = 0x1d8000;
 	hColors.progNameColor = 0x000000;
 	hColors.operatorColor = 0x9a2200;
@@ -83,6 +91,11 @@ GCoderStyle::GCoderStyle()
 	hColors.bColor = 0x000000;
 	hColors.defaultColor = 0x000000;
 	hColors.backgroundColor = 0xFFFFFF;
+	hColors.modalMotionColors = true;
+	hColors.rapidColor = 0xd42840;
+	hColors.linearColor = 0x18843a;
+	hColors.clockwiseArcColor = 0x005bc5;
+	hColors.counterclockwiseArcColor = 0x005bc5;
 }
 
 GCoderStyle::GCoderStyle(const GCoderStyle& that) : DocumentStyle()
@@ -117,8 +130,7 @@ GCoderStyle& GCoderStyle::operator=(const GCoderStyle& that)
 {
 	DocumentStyle::operator=(that);
 
-	fontName = that.fontName;
-	fontSize = that.fontSize;
+	font = that.font;
 
 	lineColor = that.lineColor;
 	underlineColor = that.underlineColor;
@@ -132,6 +144,7 @@ GCoderStyle& GCoderStyle::operator=(const GCoderStyle& that)
 	hColors.dhtColor = that.hColors.dhtColor;
 	hColors.rColor = that.hColors.rColor;
 	hColors.macroColor = that.hColors.macroColor;
+	hColors.macroBold = that.hColors.macroBold;
 	hColors.keyWordColor = that.hColors.keyWordColor;
 	hColors.progNameColor = that.hColors.progNameColor;
 	hColors.operatorColor = that.hColors.operatorColor;
@@ -140,6 +153,11 @@ GCoderStyle& GCoderStyle::operator=(const GCoderStyle& that)
 	hColors.bColor = that.hColors.bColor;
 	hColors.defaultColor = that.hColors.defaultColor;
 	hColors.backgroundColor = that.hColors.backgroundColor;
+	hColors.modalMotionColors = that.hColors.modalMotionColors;
+	hColors.rapidColor = that.hColors.rapidColor;
+	hColors.linearColor = that.hColors.linearColor;
+	hColors.clockwiseArcColor = that.hColors.clockwiseArcColor;
+	hColors.counterclockwiseArcColor = that.hColors.counterclockwiseArcColor;
 
 	return *this;
 }
@@ -147,8 +165,17 @@ GCoderStyle& GCoderStyle::operator=(const GCoderStyle& that)
 void GCoderStyle::loadChild(QSettings* cfg)
 {
 	cfg->beginGroup(CFG_SECTION_GCODESTYLE);
-	fontName = cfg->value(CFG_KEY_FONT_NAME, fontName).toString();
-	fontSize = cfg->value(CFG_KEY_FONT_SIZE, fontSize).toInt();
+	font.setFamily(cfg->value(CFG_KEY_FONT_NAME, font.family()).toString());
+	font.setPointSize(cfg->value(CFG_KEY_FONT_SIZE, font.pointSize()).toInt());
+
+	if (cfg->contains(CFG_KEY_FONT)) {
+		const QVariant storedFont = cfg->value(CFG_KEY_FONT);
+		if (storedFont.canConvert<QFont>()) {
+			font = storedFont.value<QFont>();
+		} else {
+			qWarning() << "Invalid saved editor font in" << cfg->fileName();
+		}
+	}
 
 	cfg->beginGroup(CFG_SECTION_COLOR);
 	lineColor = cfg->value(CFG_KEY_COLOR_LINE, lineColor).toInt();
@@ -163,6 +190,7 @@ void GCoderStyle::loadChild(QSettings* cfg)
 	hColors.dhtColor = cfg->value(CFG_KEY_COLOR_DHT, hColors.dhtColor).toInt();
 	hColors.rColor = cfg->value(CFG_KEY_COLOR_R, hColors.rColor).toInt();
 	hColors.macroColor = cfg->value(CFG_KEY_COLOR_MACRO, hColors.macroColor).toInt();
+	hColors.macroBold = cfg->value(CFG_KEY_MACRO_BOLD, hColors.macroBold).toBool();
 	hColors.keyWordColor = cfg->value(CFG_KEY_COLOR_KEYWORD, hColors.keyWordColor).toInt();
 	hColors.progNameColor = cfg->value(CFG_KEY_COLOR_PROGNAME, hColors.progNameColor).toInt();
 	hColors.operatorColor = cfg->value(CFG_KEY_COLOR_OPERATOR, hColors.operatorColor).toInt();
@@ -171,6 +199,11 @@ void GCoderStyle::loadChild(QSettings* cfg)
 	hColors.bColor = cfg->value(CFG_KEY_COLOR_B, hColors.bColor).toInt();
 	hColors.defaultColor = cfg->value(CFG_KEY_COLOR_DEFAULT, hColors.defaultColor).toInt();
 	hColors.backgroundColor = cfg->value(CFG_KEY_COLOR_BACKGROUND, hColors.backgroundColor).toInt();
+	hColors.modalMotionColors = cfg->value(CFG_KEY_MODAL_MOTION, hColors.modalMotionColors).toBool();
+	hColors.rapidColor = cfg->value(CFG_KEY_COLOR_RAPID, hColors.rapidColor).toInt();
+	hColors.linearColor = cfg->value(CFG_KEY_COLOR_LINEAR, hColors.linearColor).toInt();
+	hColors.clockwiseArcColor = cfg->value(CFG_KEY_COLOR_CW_ARC, hColors.clockwiseArcColor).toInt();
+	hColors.counterclockwiseArcColor = cfg->value(CFG_KEY_COLOR_CCW_ARC, hColors.counterclockwiseArcColor).toInt();
 	cfg->endGroup();
 	cfg->endGroup();
 }
@@ -178,8 +211,9 @@ void GCoderStyle::loadChild(QSettings* cfg)
 void GCoderStyle::saveChild(QSettings* cfg) const
 {
 	cfg->beginGroup(CFG_SECTION_GCODESTYLE);
-	cfg->setValue(CFG_KEY_FONT_NAME, fontName);
-	cfg->setValue(CFG_KEY_FONT_SIZE, fontSize);
+	cfg->setValue(CFG_KEY_FONT_NAME, font.family());
+	cfg->setValue(CFG_KEY_FONT_SIZE, font.pointSize());
+	cfg->setValue(CFG_KEY_FONT, font);
 
 	cfg->beginGroup(CFG_SECTION_COLOR);
 	cfg->setValue(CFG_KEY_COLOR_LINE, lineColor);
@@ -194,6 +228,7 @@ void GCoderStyle::saveChild(QSettings* cfg) const
 	cfg->setValue(CFG_KEY_COLOR_DHT, hColors.dhtColor);
 	cfg->setValue(CFG_KEY_COLOR_R, hColors.rColor);
 	cfg->setValue(CFG_KEY_COLOR_MACRO, hColors.macroColor);
+	cfg->setValue(CFG_KEY_MACRO_BOLD, hColors.macroBold);
 	cfg->setValue(CFG_KEY_COLOR_KEYWORD, hColors.keyWordColor);
 	cfg->setValue(CFG_KEY_COLOR_PROGNAME, hColors.progNameColor);
 	cfg->setValue(CFG_KEY_COLOR_OPERATOR, hColors.operatorColor);
@@ -202,14 +237,19 @@ void GCoderStyle::saveChild(QSettings* cfg) const
 	cfg->setValue(CFG_KEY_COLOR_Z, hColors.zColor);
 	cfg->setValue(CFG_KEY_COLOR_DEFAULT, hColors.defaultColor);
 	cfg->setValue(CFG_KEY_COLOR_BACKGROUND, hColors.backgroundColor);
+	cfg->setValue(CFG_KEY_MODAL_MOTION, hColors.modalMotionColors);
+	cfg->setValue(CFG_KEY_COLOR_RAPID, hColors.rapidColor);
+	cfg->setValue(CFG_KEY_COLOR_LINEAR, hColors.linearColor);
+	cfg->setValue(CFG_KEY_COLOR_CW_ARC, hColors.clockwiseArcColor);
+	cfg->setValue(CFG_KEY_COLOR_CCW_ARC, hColors.counterclockwiseArcColor);
 	cfg->endGroup();
 	cfg->endGroup();
 }
 
 void GCoderStyle::importFromV0(QSettings* cfg)
 {
-	fontName = cfg->value("FontName", fontName).toString();
-	fontSize = cfg->value("FontSize", fontSize).toInt();
+	font.setFamily(cfg->value("FontName", font.family()).toString());
+	font.setPointSize(cfg->value("FontSize", font.pointSize()).toInt());
 	lineColor = cfg->value("LineColor", lineColor).toInt();
 	underlineColor = cfg->value("UnderlineColor", underlineColor).toInt();
 

@@ -42,7 +42,7 @@
 #include "highlightmode.h"  // for HighlightMode
 
 
-Highlighter::Highlighter(QTextDocument* parent) : QSyntaxHighlighter(parent)
+Highlighter::Highlighter(QTextDocument* parent) : QSyntaxHighlighter(parent), highlightColors{}
 {
 	m_highlightMode = MODE_AUTO;
 }
@@ -70,6 +70,7 @@ void Highlighter::loadRules()
 
 	keywordPatterns.clear();
 	highlightRules.clear();
+	macroHighlightRules.clear();
 	commentHighlightRules.clear();
 	progNameHighlightRules.clear();
 
@@ -78,12 +79,12 @@ void Highlighter::loadRules()
 	pogRule.format = progNameFormat;
 
 	commentFormat.setForeground(QColor(highlightColors.commentColor));
-	commentFormat.setFontWeight(QFont::Normal);
+	commentFormat.setFontWeight(font.weight());
 
 	if (m_highlightMode == MODE_SINUMERIK_840
 	        || m_highlightMode == MODE_OKUMA) { // variables names
 		keywordFormat.setForeground(QColor(highlightColors.keyWordColor));
-		keywordFormat.setFontWeight(QFont::Normal);
+		keywordFormat.setFontWeight(font.weight());
 		rule.pattern = QRegularExpression("\\b[A-Z_]{1,1}[A-Z0-9_]{1,}[A-Z_]{0,1}[A-Z0-9_]{0,}\\b");
 		rule.format = keywordFormat;
 		highlightRules.append(rule);
@@ -91,7 +92,7 @@ void Highlighter::loadRules()
 
 	if (m_highlightMode == MODE_LINUXCNC) { // variables names
 		keywordFormat.setForeground(QColor(highlightColors.keyWordColor));
-		keywordFormat.setFontWeight(QFont::Normal);
+		keywordFormat.setFontWeight(font.weight());
 		rule.pattern =
 		    QRegularExpression("[#]{1,1}[<]{1,1}\\b[A-Z_]{1,1}[A-Z0-9_]{1,}[A-Z_]{0,1}[A-Z0-9_-]{0,}\\b[>]{1,1}");
 		rule.format = keywordFormat;
@@ -104,7 +105,7 @@ void Highlighter::loadRules()
 	//      rule.pattern = QRegularExpression(pattern);
 	//
 	//      keywordFormat.setForeground(QColor(highlightColors.commentColor));
-	//      keywordFormat.setFontWeight(QFont::Normal);
+	//      keywordFormat.setFontWeight(font.weight());
 	//      rule.format = keywordFormat;
 	//      commentHighlightRules.append(rule);
 	//   }
@@ -267,12 +268,13 @@ void Highlighter::loadRules()
 	}
 
 	keywordFormat.setForeground(QColor(highlightColors.macroColor));
-	keywordFormat.setFontWeight(QFont::Bold);
+	keywordFormat.setFontWeight(highlightColors.macroBold ? qMax(int(font.weight()), int(QFont::Bold)) : int(font.weight()));
 
 	foreach (const QString& pattern, keywordPatterns) {
 		rule.pattern = QRegularExpression(pattern);
 		rule.format = keywordFormat;
 		highlightRules.append(rule);
+		macroHighlightRules.append(rule);
 	}
 }
 
@@ -315,6 +317,147 @@ void Highlighter::highlightBlock(const QString& tx)
 	default:
 		;
 	}
+
+	if (highlightColors.modalMotionColors &&
+	        (m_highlightMode == MODE_FANUC || m_highlightMode == MODE_LINUXCNC)) {
+		highlightModalMotion(tx);
+	}
+}
+
+void Highlighter::highlightModalMotion(const QString& text)
+{
+	enum Motion { NoMotion, Rapid, Linear, ClockwiseArc, CounterclockwiseArc };
+	const int previous = previousBlockState();
+	int motion = previous < 0 ? NoMotion : previous >> 16;
+	int commentDepth = previous < 0 ? 0 : previous & 0xffff;
+	int bracketDepth = 0;
+	QString code = text;
+	QString macroCode = text;
+	QList<QPair<int, int>> comments;
+
+	for (int i = 0; i < text.size();) {
+		const QChar ch = text.at(i);
+
+		if (commentDepth || ch == QChar('(')) {
+			const int start = i;
+
+			while (i < text.size()) {
+				if (text.at(i) == QChar('(')) {
+					commentDepth++;
+				} else if (text.at(i) == QChar(')')) {
+					commentDepth--;
+					if (commentDepth == 0) {
+						i++;
+						break;
+					}
+				}
+				i++;
+			}
+
+			comments.append(qMakePair(start, i - start));
+			for (int j = start; j < i; j++) {
+				code[j] = QChar(' ');
+				macroCode[j] = QChar(' ');
+			}
+			continue;
+		}
+
+		if (ch == QChar(';')) {
+			comments.append(qMakePair(i, int(text.size()) - i));
+			for (int j = i; j < text.size(); j++) {
+				code[j] = QChar(' ');
+				macroCode[j] = QChar(' ');
+			}
+			break;
+		}
+
+		if (ch == QChar('\'') || ch == QChar('"')) {
+			const int start = i++;
+			while (i < text.size() && text.at(i) != ch) i++;
+			if (i < text.size()) i++;
+			comments.append(qMakePair(start, i - start));
+			for (int j = start; j < i; j++) {
+				code[j] = QChar(' ');
+				macroCode[j] = QChar(' ');
+			}
+			continue;
+		}
+
+		if (ch == QChar('[')) {
+			bracketDepth++;
+		} else if (ch == QChar(']') && bracketDepth > 0) {
+			bracketDepth--;
+			code[i] = QChar(' ');
+		} else if (bracketDepth > 0) {
+			code[i] = QChar(' ');
+		}
+		i++;
+	}
+
+	static const QRegularExpression wordPattern(
+	    QStringLiteral("(?<![A-Z_#])([A-Z])[ \\t]*(?:([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))|(?=[#\\[]))"),
+	    QRegularExpression::CaseInsensitiveOption);
+	auto matches = wordPattern.globalMatch(code);
+	bool axis = false;
+	bool arcCenter = false;
+	bool explicitMotion = false;
+	bool nonMotionCoordinates = false;
+
+	while (matches.hasNext()) {
+		const auto match = matches.next();
+		const QChar address = match.captured(1).at(0).toUpper();
+
+		if (QStringLiteral("XYZABCUVW").contains(address)) {
+			axis = true;
+		} else if (QStringLiteral("IJK").contains(address)) {
+			arcCenter = true;
+		} else if (address == QChar('G') && !match.captured(2).isEmpty()) {
+			const double g = match.captured(2).toDouble();
+
+			if (g == 0 || g == 1 || g == 2 || g == 3) {
+				motion = int(g) + Rapid;
+				explicitMotion = true;
+			} else if ((g > 0 && g < 4) || (g >= 5 && g < 6) || g == 12 || g == 13 ||
+			           (g >= 31 && g < 36) || (g >= 38 && g < 39) || (g >= 70 && g < 90)) {
+				motion = NoMotion;
+				explicitMotion = false;
+			} else if (g == 4 || g == 10 || g == 28 || g == 30 || g == 52 || g == 92) {
+				nonMotionCoordinates = true;
+			}
+		} else if (address == QChar('M') && !match.captured(2).isEmpty()) {
+			const double m = match.captured(2).toDouble();
+			if (m == 2 || m == 30) motion = NoMotion;
+		}
+	}
+
+	setCurrentBlockState((motion << 16) | qMin(commentDepth, 0xffff));
+
+	if (motion != NoMotion && !nonMotionCoordinates &&
+	        (explicitMotion || axis || (arcCenter && (motion == ClockwiseArc || motion == CounterclockwiseArc)))) {
+		int color = highlightColors.rapidColor;
+		switch (motion) {
+		case Linear: color = highlightColors.linearColor; break;
+		case ClockwiseArc: color = highlightColors.clockwiseArcColor; break;
+		case CounterclockwiseArc: color = highlightColors.counterclockwiseArcColor; break;
+		default: break;
+		}
+
+		QTextCharFormat motionFormat;
+		motionFormat.setForeground(QColor(color));
+		setFormat(0, text.size(), motionFormat);
+
+		for (const auto& rule : macroHighlightRules) {
+			auto matches = rule.pattern.globalMatch(macroCode);
+			while (matches.hasNext()) {
+				const auto match = matches.next();
+				setFormat(match.capturedStart(), match.capturedLength(), rule.format);
+			}
+		}
+	}
+
+	for (const auto& comment : comments) {
+		setFormat(comment.first, comment.second, commentFormat);
+	}
 }
 
 void Highlighter::highlightBlockCommon(const QString& tx)
@@ -340,7 +483,7 @@ void Highlighter::highlightBlockCommon(const QString& tx)
 	setCurrentBlockState(0);
 	QRegularExpressionMatch matchStart;
 
-	if (previousBlockState() != 1) {
+	if (previousBlockState() < 0 || (previousBlockState() & 0xffff) == 0) {
 		matchStart = commentStartExpression.match(tx);
 	}
 
@@ -371,7 +514,7 @@ void Highlighter::highlightBlockFanucRule(const QString& tx)
 	QString address, val;
 	QTextCharFormat format;
 
-	format.setFontWeight(QFont::Normal);
+	format.setFontWeight(font.weight());
 	pos = 0;
 
 	highlightBlockCommon(tx);
@@ -568,9 +711,9 @@ void Highlighter::highlightBlockFanucRule(const QString& tx)
 		}
 
 		format.setForeground(QColor(highlightColors.defaultColor));
-		format.setFontWeight(QFont::Normal);
+		format.setFontWeight(font.weight());
 		pos = pos + sellen;
-		format.setFontWeight(QFont::Normal);
+		format.setFontWeight(font.weight());
 	}
 }
 
@@ -586,7 +729,7 @@ void Highlighter::highlightBlockSinuRule(const QString& tx)
 	QString address, val;
 	QTextCharFormat format;
 
-	format.setFontWeight(QFont::Normal);
+	format.setFontWeight(font.weight());
 	pos = 0;
 
 	highlightBlockCommon(tx);
@@ -659,7 +802,7 @@ void Highlighter::highlightBlockSinuRule(const QString& tx)
 
 					if (ch == QChar('(')) {
 						format.setForeground(QColor(highlightColors.macroColor));
-						format.setFontWeight(QFont::Normal);
+						format.setFontWeight(font.weight());
 						setFormat(pos, sellen, format);
 					}
 
@@ -798,7 +941,7 @@ void Highlighter::highlightBlockSinuRule(const QString& tx)
 		}
 
 		format.setForeground(QColor(highlightColors.defaultColor));
-		format.setFontWeight(QFont::Normal);
+		format.setFontWeight(font.weight());
 		pos = pos + sellen;
 	}
 }
@@ -815,7 +958,7 @@ void Highlighter::highlightBlockOkumaRule(const QString& tx)
 	QString address, val;
 	QTextCharFormat format;
 
-	format.setFontWeight(QFont::Normal);
+	format.setFontWeight(font.weight());
 	pos = 0;
 
 	highlightBlockCommon(tx);
@@ -1024,7 +1167,7 @@ void Highlighter::highlightBlockOkumaRule(const QString& tx)
 		}
 
 		format.setForeground(QColor(highlightColors.defaultColor));
-		format.setFontWeight(QFont::Normal);
+		format.setFontWeight(font.weight());
 		pos = pos + sellen;
 	}
 }
@@ -1041,7 +1184,7 @@ void Highlighter::highlightBlockSinuOldRule(const QString& tx)
 	QString address, val;
 	QTextCharFormat format;
 
-	format.setFontWeight(QFont::Normal);
+	format.setFontWeight(font.weight());
 	pos = 0;
 
 	highlightBlockCommon(tx);
@@ -1240,9 +1383,9 @@ void Highlighter::highlightBlockSinuOldRule(const QString& tx)
 		}
 
 		format.setForeground(QColor(highlightColors.defaultColor));
-		format.setFontWeight(QFont::Normal);
+		format.setFontWeight(font.weight());
 		pos = pos + sellen;
-		format.setFontWeight(QFont::Normal);
+		format.setFontWeight(font.weight());
 	}
 }
 
@@ -1258,7 +1401,7 @@ void Highlighter::highlightBlockHeidRule(const QString& tx)
 	QString address, val;
 	QTextCharFormat format;
 
-	format.setFontWeight(QFont::Normal);
+	format.setFontWeight(font.weight());
 	pos = 0;
 
 	highlightBlockCommon(tx);
@@ -1329,7 +1472,7 @@ void Highlighter::highlightBlockHeidRule(const QString& tx)
 
 					if (ch == QChar('(')) {
 						format.setForeground(QColor(highlightColors.macroColor));
-						format.setFontWeight(QFont::Normal);
+						format.setFontWeight(font.weight());
 						setFormat(pos, sellen, format);
 					}
 
@@ -1468,7 +1611,7 @@ void Highlighter::highlightBlockHeidRule(const QString& tx)
 		}
 
 		format.setForeground(QColor(highlightColors.defaultColor));
-		format.setFontWeight(QFont::Normal);
+		format.setFontWeight(font.weight());
 		pos = pos + sellen;
 	}
 }
@@ -1485,7 +1628,7 @@ void Highlighter::highlightBlockHeidIsoRule(const QString& tx)
 	QString address, val;
 	QTextCharFormat format;
 
-	format.setFontWeight(QFont::Normal);
+	format.setFontWeight(font.weight());
 	pos = 0;
 
 	highlightBlockCommon(tx);
@@ -1557,7 +1700,7 @@ void Highlighter::highlightBlockHeidIsoRule(const QString& tx)
 
 					if (ch == QChar('(')) {
 						format.setForeground(QColor(highlightColors.macroColor));
-						format.setFontWeight(QFont::Normal);
+						format.setFontWeight(font.weight());
 						setFormat(pos, sellen, format);
 					}
 
@@ -1695,7 +1838,7 @@ void Highlighter::highlightBlockHeidIsoRule(const QString& tx)
 		}
 
 		format.setForeground(QColor(highlightColors.defaultColor));
-		format.setFontWeight(QFont::Normal);
+		format.setFontWeight(font.weight());
 		pos = pos + sellen;
 	}
 }
@@ -1709,7 +1852,7 @@ void Highlighter::highlightBlockToolTipsRule(const QString& tx)
 	QTextCharFormat format;
 	HighlightingRule ruleP;
 
-	format.setFontWeight(QFont::Normal);
+	format.setFontWeight(font.weight());
 
 	keywordFormat.setForeground(QColor(highlightColors.macroColor));
 	keywordFormat.setFontWeight(QFont::Bold);
@@ -1718,26 +1861,26 @@ void Highlighter::highlightBlockToolTipsRule(const QString& tx)
 	highlightRules.append(ruleP);
 
 	keywordFormat.setForeground(QColor(highlightColors.mColor));
-	keywordFormat.setFontWeight(QFont::Normal);
+	keywordFormat.setFontWeight(font.weight());
 	ruleP.pattern = QRegularExpression("(<br />)");
 	ruleP.format = keywordFormat;
 	highlightRules.append(ruleP);
 
 	keywordFormat.setForeground(QColor(highlightColors.operatorColor));
-	keywordFormat.setFontWeight(QFont::Normal);
+	keywordFormat.setFontWeight(font.weight());
 	ruleP.pattern = QRegularExpression("(=)");
 	ruleP.format = keywordFormat;
 	highlightRules.append(ruleP);
 
 	keywordFormat.setForeground(QColor(highlightColors.gColor));
-	keywordFormat.setFontWeight(QFont::Normal);
+	keywordFormat.setFontWeight(font.weight());
 	ruleP.pattern = QRegularExpression("([ \\t]-)[a-zA-Z0-9_.,://\\-+;[ \\t]\\(\\)]{1,}");
 	ruleP.format = keywordFormat;
 	highlightRules.append(ruleP);
 
 
 	keywordFormat.setForeground(QColor(highlightColors.mColor));
-	keywordFormat.setFontWeight(QFont::Normal);
+	keywordFormat.setFontWeight(font.weight());
 	ruleP.pattern = QRegularExpression("(<b>|<i>)[a-zA-Z0-9_.@=\\[\\] \\t]{1,30}(</b>|</i>)");
 	ruleP.format = keywordFormat;
 	highlightRules.append(ruleP);
@@ -1815,7 +1958,7 @@ void Highlighter::highlightBlockLinuxCNCRule(const QString& tx)
 	QString address, val;
 	QTextCharFormat format;
 
-	format.setFontWeight(QFont::Normal);
+	format.setFontWeight(font.weight());
 	pos = 0;
 
 	highlightBlockCommon(tx);
@@ -2038,7 +2181,7 @@ void Highlighter::highlightBlockLinuxCNCRule(const QString& tx)
 		}
 
 		format.setForeground(QColor(highlightColors.defaultColor));
-		format.setFontWeight(QFont::Normal);
+		format.setFontWeight(font.weight());
 		pos = pos + sellen;
 	}
 }

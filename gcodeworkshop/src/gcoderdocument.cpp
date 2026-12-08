@@ -265,8 +265,7 @@ void GCoderDocument::setDocumentStyle(const DocumentStyle::Ptr& style)
 		return;
 	}
 
-	QFont font = QFont(m_codeStyle.fontName, m_codeStyle.fontSize, QFont::Normal);
-	document()->setDefaultFont(font);
+	document()->setDefaultFont(m_codeStyle.font);
 
 	QPalette pal;
 
@@ -683,7 +682,7 @@ void GCoderDocument::rehighlight()
 {
 	if (m_widgetProperties.syntaxH && m_highlighter) {
 		m_highlighter->setHighlightMode(highlightMode());
-		m_highlighter->setHColors(m_codeStyle.hColors, QFont(m_codeStyle.fontName, m_codeStyle.fontSize, QFont::Normal));
+		m_highlighter->setHColors(m_codeStyle.hColors, m_codeStyle.font);
 		m_highlighter->rehighlight();
 	}
 }

@@ -155,7 +155,14 @@ GUI::WorkShop::MainWindow::MainWindow(GCodeWorkShop* application, QWidget* paren
 	updateMenus();
 	ui->vSplitter->addWidget(createFileTablePanel());
 
-	setWindowTitle(tr("GCodeWorkShop"));
+	m_documentTitle = tr("GCodeWorkShop");
+	setWindowTitle(m_documentTitle);
+	// Qt appends a maximized MDI child's title; the active path is already in ours.
+	connect(this, &QWidget::windowTitleChanged, this, [this]() {
+		if (windowTitle() != m_documentTitle) {
+			setWindowTitle(m_documentTitle);
+		}
+	});
 	setWindowIcon(QIcon(":/images/edytornc.png"));
 
 	connect(m_clipboard, &QClipboard::dataChanged, this, &MainWindow::clipboardChanged);
@@ -311,6 +318,23 @@ void GUI::WorkShop::MainWindow::updateStatusBar()
 		                          (gdoc->overwriteMode() ? tr(" Overwrite  ") : tr(" Insert ")));
 
 	}
+}
+
+void GUI::WorkShop::MainWindow::updateDocumentTitle()
+{
+	Document* doc = app()->activeDocument();
+	QString title = tr("GCodeWorkShop");
+
+	if (doc) {
+		QString name = doc->isUntitled()
+		               ? tr("%1 (unsaved)").arg(doc->fileName().isEmpty() ? tr("Untitled") : doc->fileName())
+		               : QDir::toNativeSeparators(QFileInfo(doc->filePath()).absoluteFilePath());
+		title += " - [" + name + "][*]";
+	}
+
+	m_documentTitle = title;
+	setWindowModified(doc && doc->isModified());
+	setWindowTitle(m_documentTitle);
 }
 
 void GUI::WorkShop::MainWindow::updateMenus()
